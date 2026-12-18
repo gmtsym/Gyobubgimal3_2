@@ -1,0 +1,215 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tab 키 진단 · 교육법</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f5f6;color:#18333c;font:16px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;margin:0 auto;padding:16px;max-width:820px;word-break:keep-all}
+header,h2,.row{display:flex;align-items:center;gap:10px}header{justify-content:space-between}h1{font-size:24px;letter-spacing:-1px;margin:0}h2{font-size:17px;margin:0 0 10px}b{color:#096858;background:#dbf4ea;padding:2px 10px;border-radius:8px}section{background:white;border:1px solid #dae4e6;padding:14px 18px;margin:10px 0;border-radius:16px}
+p{margin:8px 0}small,summary{font-size:14px;color:#486371}
+button,select{font:inherit;font-size:15px;padding:9px 13px;border-radius:10px;border:1px solid #c7d7db;background:white;color:#1e414c}select{margin-left:auto;padding:6px}button{cursor:pointer}#copy{background:#086858;color:white;border-color:#086858;font-weight:bold}input,[contenteditable]{font:inherit;display:block;width:100%;height:47px;background:#f5f8fa;border:1px solid #baccd3;border-radius:9px;padding:10px;white-space:nowrap;overflow:hidden;color:#142b32}
+input:focus,[contenteditable]:focus{outline:3px solid #46b89e;background:white}
+.row>div{flex:1;min-width:0;position:relative}
+label{display:block;font-size:13px;font-weight:600;color:#476270;margin-bottom:3px}
+pre,textarea{width:100%;font:13px/1.55 monospace;overflow:auto;padding:10px;border-radius:10px;background:#152e37;color:#d1f1e9;height:150px;white-space:pre;margin:6px 0}textarea{font-size:16px}
+#status{color:#096858;font-size:14px;font-weight:600}#summary{margin-left:auto;font-size:14px}#actions{flex-wrap:wrap}#msg{font-size:14px;color:#834409}
+@media(max-width:520px){body{padding:10px}section{padding:12px}h2{font-size:16px;gap:6px}select{font-size:13px}h1{font-size:21px}}
+</style>
+<header><h1>Tab 키 진단</h1><small>교육법 · iPad / Safari</small></header>
+<p>각 줄의 <strong>첫 칸</strong>을 직접 터치하고 매직키보드에서 <strong>Tab을 한 번</strong> 누르세요. 이동하지 않아도 2초 뒤 다음 줄을 시험하세요. 글자는 입력하지 않아도 됩니다.</p>
+<section><h2><b>A</b> 일반 입력창</h2><div class="row" id="a"></div></section>
+<section><h2><b>B</b> 퀴즈 빈칸<select id="mode" aria-label="퀴즈 입력 모드"><option value="ko">기본 한글 입력</option><option value="en">영어 → 한글 변환</option></select></h2><div class="row" id="b"></div></section>
+<section><h2><b>C</b> 직접 편집 영역</h2><div class="row" id="c"></div></section>
+<section><div class="row" id="actions"><button id="copy">결과 복사</button><button id="clear">초기화</button><span id="summary">기록 대기 중</span></div>
+<div role="status" id="status"></div><div id="msg"></div>
+<textarea aria-label="수동 복사용 기록" id="manual" readonly hidden></textarea>
+<details open><summary>실시간 기록</summary><pre id="log"></pre></details>
+<small>시험 칸의 키 종류와 커서 이동을 이 페이지에서만 기록합니다. 입력한 글자와 답안은 결과에 포함되지 않습니다. 새로고침하면 기록이 사라집니다.</small></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),mode=$('mode');
+let records=[],start=performance.now(),cycle=0,last='',count=0;
+const field=t=>t?.dataset?.test||'';
+const here=()=>field(document.activeElement)||'–';
+function log(s){
+ records.push(Math.round(performance.now()-start)+' '+s);
+ if(records.length>600)records.shift();
+ $('log').textContent=records.slice(-65).join('\n');
+ $('log').scrollTop=$('log').scrollHeight;
+ $('summary').textContent='현재 '+here()+' · Tab 감지 '+count+'회';
+}
+function after(ms,tag){const n=cycle;setTimeout(()=>{if(n===cycle)log(tag+' +'+ms+'ms focus='+here()+' page='+Number(document.hasFocus()))},ms)}
+function safe(k){if(!k)return '-';if(k==='\t')return 'TAB_CHAR';return /^(Tab|Enter|NumpadEnter|Shift(Left|Right)?|Unidentified|Process|Dead|Arrow\w+|Escape|Backspace|CapsLock|Control(Left|Right)?|Alt(Left|Right)?|Meta(Left|Right)?)$/.test(k)?k:'other'}
+function observe(e){
+ const f=field(e.target),kind=e.type;
+ if(kind==='pointerdown'){
+  last=f;
+  if(f){$('status').textContent='';$('manual').hidden=true;log('--- touch '+f+' mode='+mode.value);after(1650,f)}
+  return;
+ }
+ if(!f&&!(last&&e.target===document.body))return;
+ if(kind==='focus')last=f;
+ let line=kind+' '+(f||'body')+' focus='+here();
+ if(kind.startsWith('key')){
+  if(kind==='keydown'&&isTab(e))count++;
+  const other=safe(e.key)==='other';
+  line+=' key='+safe(e.key)+' code='+safe(e.code)+' kc='+(other&&![9,229].includes(e.keyCode)?'*':e.keyCode)+' which='+(other&&![9,229].includes(e.which)?'*':e.which)+' shift='+ +e.shiftKey+' ctrl='+ +e.ctrlKey+' alt='+ +e.altKey+' meta='+ +e.metaKey+' repeat='+ +e.repeat;
+  if(kind==='keydown'){after(110,'key');after(400,'key')}
+ }
+ if(kind.includes('input'))line+=' type='+e.inputType+' tabData='+ +(e.data==='\t');
+ if('isComposing' in e)line+=' ime='+ +e.isComposing;
+ if(e.relatedTarget)line+=' related='+(field(e.relatedTarget)||'outside');
+ if(f&&e.target.selectionStart!=null)line+=' caret='+e.target.selectionStart+','+e.target.selectionEnd;
+ log(line);
+ if(kind==='keydown'||kind==='beforeinput'){
+  const n=cycle;queueMicrotask(()=>{if(cycle===n)log(kind+' end prevented='+ +e.defaultPrevented+' focus='+here())});
+ }
+}
+for(const k of ['pointerdown','keydown','keyup','keypress','focus','blur','focusin','focusout','beforeinput','input','compositionstart','compositionend'])window.addEventListener(k,observe,true);
+for(const k of ['focus','blur'])window.addEventListener(k,e=>{if(e.target===window&&last)log('window '+k)});
+window.addEventListener('error',e=>log('script error line '+e.lineno));
+const items=[],db={},activeCard={root:$('b'),xs:items};
+let active=null;
+function state(x){return db[x.id]||(db[x.id]={v:''})}
+function say(t){$('msg').textContent=t}
+function paint(){}function stats(){}
+function enter(x,e){if(!e.shiftKey)move(x,1)}
+function build(){
+ for(const group of ['A','B','C'])for(let i=1;i<=3;i++){
+ const id=group+i,outer=document.createElement('div'),label=document.createElement('label'),el=document.createElement(group==='C'?'div':'input');
+ label.textContent=id;label.htmlFor=id;el.id=id;el.dataset.test=id;el.setAttribute('aria-label',id);
+ outer.append(label,el);$(group.toLowerCase()).append(outer);
+ if(group==='C'){el.contentEditable='true';el.tabIndex=0;el.setAttribute('role','textbox')}
+ if(group!=='B')continue;
+ const x={el,id,c:activeCard};items.push(x);
+ el.tabIndex=0;
+ el.onfocus=()=>{
+  currentBlank=x;
+  if(pendingTab&&pendingTab.from!==x)pendingTab=null;
+  requestAnimationFrame(()=>{
+   if(document.activeElement!==el)return;
+   const r=el.getBoundingClientRect();
+   if(r.top<document.querySelector('header').offsetHeight+10||r.bottom>innerHeight-48)el.scrollIntoView({block:'center'});
+  });
+ };
+ el.value=state(x).v;el.autocomplete='off';el.autocapitalize='none';el.setAttribute('autocorrect','off');el.spellcheck=false;
+ let composing=false;
+ function update(){let s=state(x);s.v=el.value;s.g=false;paint(x);stats()}
+ el.oncompositionstart=()=>composing=true;
+ el.oncompositionend=()=>{composing=false;if(state(x).v!==el.value)update()};
+ el.onblur=()=>{composing=false;if(state(x).v!==el.value)update()};
+ el.oninput=e=>{if(!composing&&!e.isComposing)update()};
+ el.onchange=()=>{if(state(x).v!==el.value)update()};
+ el.onkeydown=e=>{
+ if(composing||e.isComposing||e.keyCode===229||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key==='Enter'){
+ e.preventDefault();if(el.value!==state(x).v)update();
+ enter(x,e)
+ }else if(mode.value==='en'&&(/^[a-z]$/i.test(e.key)||e.key==='Backspace')){
+ e.preventDefault();convert(el,e.shiftKey&&e.key.length===1?e.key.toUpperCase():e.key)
+ }
+ };
+ }
+}
+const L='r R s e E f a q Q t T d w W c z x v g'.split(' '),V='k o i O j p u P h hk ho hl y n nj np nl b m ml l'.split(' '),T=' r R rt s sw sg e f fr fa fq ft fx fv fg a q qt t T d w c z x v g'.split(' '),J='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function unpack(c){
+ let n=c.charCodeAt(0)-44032;
+ if(n>=0&&n<11172)return L[Math.floor(n/588)]+V[Math.floor(n/28)%21]+T[n%28];
+ return L[J.indexOf(c)]||V[c.charCodeAt(0)-12623]||c
+}
+function assemble(s){
+ let out='',i=0;
+ while(i<s.length){
+ let x=s[i++],l=L.indexOf(x),v=V.indexOf(x);
+ if(l>=0&&V.includes(s[i]))v=V.indexOf(s[i++]);
+ if(v<0){out+=l>=0?J[l]:x;continue}
+ if(i<s.length&&V.includes(V[v]+s[i]))v=V.indexOf(V[v]+s[i++]);
+ if(l<0){out+=String.fromCharCode(12623+v);continue}
+ let t=0;
+ if(T.indexOf(s[i])>0&&!V.includes(s[i+1])){
+ t=T.indexOf(s[i++]);
+ if(i<s.length&&T.includes(T[t]+s[i])&&!V.includes(s[i+1]))t=T.indexOf(T[t]+s[i++])
+ }
+ out+=String.fromCharCode(44032+l*588+v*28+t)
+ }return out
+}
+function convert(el,k){
+ let a=el.selectionStart,b=el.selectionEnd,prior=el.value.slice(0,a),prev=prior.slice(-1),seq=prev&&/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(prev)?unpack(prev):'';
+ if(k==='Backspace'){
+ if(a!==b)el.setRangeText('',a,b,'end');
+ else if(a)el.setRangeText(assemble(seq.slice(0,-1)),a-1,b,'end')
+ }else el.setRangeText(assemble(seq+('REQTWOP'.includes(k)?k:k.toLowerCase())),a-(seq?1:0),b,'end');
+ el.dispatchEvent(new Event('input',{bubbles:true}))
+}
+function go(x){log('quiz go '+x?.id);
+ if(!x)return;
+ const el=x.el||x.buttons[Number(state(x).v[0]||1)-1];
+ active=x.c;
+ el.focus({preventScroll:true});
+ if(document.activeElement!==el)el.focus();
+ const target=x.el||x.c.root,r=target.getBoundingClientRect(),top=document.querySelector('header').offsetHeight+16;
+ if(r.top<top||r.bottom>innerHeight-40){
+  if(!x.el&&r.height>innerHeight-top-40)window.scrollBy(0,r.top-top);
+  else target.scrollIntoView({block:'center'});
+ }
+}
+function move(x,d){
+ const visibleItems=items.filter(y=>!y.c.root.hidden);
+ const index=visibleItems.indexOf(x);
+ if(index<0)return;
+ const next=visibleItems[index+d];
+ if(next)go(next);else say(d>0?'마지막 항목입니다':'첫 항목입니다');
+}
+let pendingTab=null,currentBlank=null;
+function neighbor(x,d){
+ const seq=items.filter(y=>!y.c.root.hidden);
+ return seq[seq.indexOf(x)+d];
+}
+function finishTab(t){if(t)log("quiz retry check focus="+here());
+ if(!t||t!==pendingTab)return;
+ pendingTab=null;
+ if(t.from.c.root.hidden||t.to.c.root.hidden)return;
+ const f=document.activeElement;
+ if(f===t.from.el||f===document.body){
+  t.from.el.blur();
+  go(t.to);
+ }
+}
+function isTab(e){return e.key==='Tab'||e.code==='Tab'||e.keyCode===9||e.which===9}
+document.addEventListener('keyup',e=>{if(isTab(e))finishTab(pendingTab)},true);
+document.addEventListener('pointerdown',()=>{pendingTab=null},true);
+function navigateTab(e){
+ if(e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
+ if(e.type==='beforeinput'){
+  if(e.data!=='\t')return;
+ }else if(!isTab(e))return;
+ const target=e.target;
+ let x=items.find(y=>y.el===target||y.buttons?.includes(target));
+ if(!x&&target===document.body&&active?.xs[0].buttons)x=active.xs[0];
+ if(!x||x.c.root.hidden)return;
+ const d=e.shiftKey?-1:1;
+ if(e.repeat){e.preventDefault();return}
+ if(x.el&&x.el.value!==state(x).v){state(x).v=x.el.value;state(x).g=false;paint(x);stats()}
+ if(e.type==='beforeinput'&&pendingTab){e.preventDefault();return}
+ pendingTab=null;
+ const to=neighbor(x,d);
+ if(x.el&&to?.el&&e.type!=='beforeinput'){
+  // Leave native field traversal intact. Retry only if focus stayed put.
+  log('quiz wait '+x.id+' to '+to.id);const t=pendingTab={from:x,to};
+  setTimeout(()=>finishTab(t),75);
+  return;
+ }
+ e.preventDefault();
+ move(x,d);
+}
+// Handle hardware Tab before IME guards, including keyCode 229 during composition.
+document.addEventListener('keydown',navigateTab,true);
+document.addEventListener('beforeinput',navigateTab,true);
+
+build();
+mode.onchange=()=>log('mode '+mode.value);
+function report(){return ['Tab test v1 | '+navigator.userAgent,'A=input B=quiz C=contenteditable | ms from start',...records].join('\n')}
+$('copy').onclick=async()=>{
+ const s=report();if(!records.length){$('status').textContent='먼저 A1을 터치하고 Tab을 누르세요.';return}
+ try{await navigator.clipboard.writeText(s);$('status').textContent='복사했습니다. 채팅에 붙여넣어 주세요.'}
+ catch{const el=$('manual');el.hidden=false;el.value=s;el.focus();el.select();el.setSelectionRange(0,s.length);$('status').textContent='아래 기록을 ⌘C로 복사해 주세요.'}
+};
+$('clear').onclick=()=>location.reload();
+</script></html>
